@@ -38,12 +38,22 @@ describe("Test AltitudeClient.getByLocation",() => {
     });
 
 
-    it("should return the sentinel altitude value for 0.0,0.0", async () => {
+    it("should return a null altitude for 0.0,0.0", async () => {
         const rateLimiter = new RateLimiter({ name: "test", maxCalls: 100, period: 1 });
         const client = new AltitudeClient(rateLimiter, async () => rawVoidAltitudeServiceResponse);
         const result = await client.getByLocation(0.0, 0.0);
-        expect(result.altitude).toEqual(-99999);
-        expect(result.accuracy).toEqual("Variable suivant la source de mesure");
+        expect(result.altitude).toBeNull();
+        expect(result.accuracy).toEqual("Le point est en mer ou hors de la zone couverte");
+    });
+
+
+    it("should return a negative altitude below sea level (Les Moëres)", async () => {
+        const rateLimiter = new RateLimiter({ name: "test", maxCalls: 100, period: 1 });
+        const client = new AltitudeClient(rateLimiter, async () => ({
+            elevations: [{ lon: 2.53, lat: 51.03, z: -1.24, acc: "Variable suivant la source de mesure" }],
+        }));
+        const result = await client.getByLocation(2.53, 51.03);
+        expect(result.altitude).toEqual(-1.24);
     });
 
 
