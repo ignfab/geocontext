@@ -6,6 +6,8 @@ import { getEnv } from "../config/env.js";
 
 export const ALTITUDE_SOURCE = "Géoplateforme (altimétrie)";
 
+const NO_DATA_ALTITUDE = -99999; // `z` returned by the service for a point without data
+
 type RawElevation = {
   lon: number;
   lat: number;
@@ -20,7 +22,7 @@ type RawAltitudeResponse = {
 export type AltitudeResult = {
   lon: number;
   lat: number;
-  altitude: number;
+  altitude: number | null;
   accuracy: string;
 };
 
@@ -45,14 +47,18 @@ export class AltitudeClient {
     const elevation = json.elevations?.[0];
 
     if (!elevation) {
-        throw new Error("Le service d'altitude n'a renvoyé aucune donnée d'altitude");
+      throw new Error("Le service d'altitude n'a renvoyé aucune donnée d'altitude");
+    }
+
+    if (elevation.z === NO_DATA_ALTITUDE) {
+      return { lon: lon, lat: lat, altitude: null, accuracy: "Le point est en mer ou hors de la zone couverte" };
     }
 
     return {
-        lon: lon,
-        lat: lat,
-        altitude: elevation.z,
-        accuracy: elevation.acc,
+      lon: lon,
+      lat: lat,
+      altitude: elevation.z,
+      accuracy: elevation.acc,
     };
   }
 }

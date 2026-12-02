@@ -187,7 +187,9 @@ Altitude d'une position
 ### Description du tool
 
 ```
-Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un point géographique à partir de sa longitude et de sa latitude. (source : Géoplateforme (altimétrie)).
+Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un point géographique à partir de sa longitude et de sa latitude.
+L'altitude renvoyée est null lorsque le point est hors de la zone couverte par le service.
+(source : Géoplateforme (altimétrie)).
 ```
 
 ### Schéma d’entrée
@@ -233,7 +235,7 @@ Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un po
 | Champ | Type | Requis | Description |
 | --- | --- | --- | --- |
 | `accuracy` | string | oui | L'information de précision associée à l'altitude. |
-| `altitude` | number | oui | L'altitude du point. |
+| `altitude` | number \| null | oui | L'altitude du point, null hors de la zone couverte par le service. |
 | `lat` | number | oui | La latitude du point. |
 | `lon` | number | oui | La longitude du point. |
 
@@ -253,8 +255,16 @@ Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un po
       "description": "La latitude du point."
     },
     "altitude": {
-      "type": "number",
-      "description": "L'altitude du point."
+      "anyOf": [
+        {
+          "type": "number",
+          "description": "L'altitude du point."
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "L'altitude du point, null hors de la zone couverte par le service."
     },
     "accuracy": {
       "type": "string",

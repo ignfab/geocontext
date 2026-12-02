@@ -30,7 +30,10 @@ describe("Test AltitudeTool",() => {
             minimum: -90,
             maximum: 90,
         });
-        expect(toolDefinition(tool).outputSchema).toBeDefined();
+        // `anyOf` rather than `type: ["number", "null"]`: see `altitudeOutputSchema`.
+        expect(toolDefinition(tool).outputSchema?.properties?.altitude).toMatchObject({
+            anyOf: [{ type: "number" }, { type: "null" }],
+        });
     });
 
     it("should return both text content and structuredContent", async () => {

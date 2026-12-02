@@ -20,7 +20,10 @@ const altitudeInputSchema = z.strictObject({
 const altitudeOutputSchema = z.object({
   lon: z.number().describe("La longitude du point."),
   lat: z.number().describe("La latitude du point."),
-  altitude: z.number().describe("L'altitude du point."),
+  // The inner description is necessary so that zod does not compact the bare branches into
+  // `type: ["number", "null"]`, which clients mapping schemas onto a single-`type` dialect reject.
+  altitude: z.number().describe("L'altitude du point.")
+    .nullable().describe("L'altitude du point, null en mer ou hors de la zone couverte par le service."),
   accuracy: z.string().describe("L'information de précision associée à l'altitude."),
 });
 
@@ -30,7 +33,11 @@ type AltitudeInput = z.infer<typeof altitudeInputSchema>;
 
 // --- Tool ---
 
-const ALTITUDE_TOOL_DESCRIPTION = `Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un point géographique à partir de sa longitude et de sa latitude. (source : ${ALTITUDE_SOURCE}).`;
+const ALTITUDE_TOOL_DESCRIPTION = [
+  "Renvoie l'altitude (en mètres) et la précision de la mesure (accuracy) d'un point géographique à partir de sa longitude et de sa latitude.",
+  "L'altitude renvoyée est null lorsque le point est hors de la zone couverte par le service.",
+  `(source : ${ALTITUDE_SOURCE}).`
+].join("\n");
 
 class AltitudeTool implements McpTool<typeof altitudeInputSchema> {
   name = "altitude";
