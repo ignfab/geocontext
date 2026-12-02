@@ -160,6 +160,7 @@ describe("Test GpfGetFeatureByIdTool", () => {
     expect(response.isError).toBeUndefined();
     expect(requests).toHaveLength(1);
     expect(requests[0].query.exceptions).toEqual("application/json");
+    expect(requests[0].query.srsName).toEqual("EPSG:4326");
     expect(requests[0].query.propertyName).toEqual("code_insee,nom_officiel");
     const textContent = response.content[0];
     if (textContent.type !== "text") {

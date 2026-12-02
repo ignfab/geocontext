@@ -269,6 +269,7 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
     // The by-id request targets the reference typename with its geometry column.
     expect(requests[0].query.typeNames).toBe("ADMINEXPRESS-COG.LATEST:departement");
     expect(requests[0].query.featureID).toBe("departement.25");
+    expect(requests[0].query.srsName).toBe("EPSG:4326");
     // The main request carries an INTERSECTS predicate compiled from the resolved geometry.
     expect(requests[1].body).toContain("INTERSECTS");
     expect(result.features?.[0]?.geometry).not.toBeNull();

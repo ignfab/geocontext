@@ -180,8 +180,7 @@ async function resolveReferenceGeometry(
  * geometry (for map rendering by MCP Carto).
  *
  * Reuses the query-compilation primitives, forces the geometry column into the
- * request, requests WGS84 (`EPSG:4326`, [lon, lat]) to match the `/gpf` modules'
- * convention, and returns the untransformed WFS response — never trimmed.
+ * request, and returns the untransformed WFS response — never trimmed.
  *
  * @param input Validated layer query input (same shape as `gpf_get_features`
  *   minus the LLM-only `spatial_extras` knob).
@@ -206,11 +205,6 @@ export async function runGeometryFeatureQuery(
     sortBy: compiled.sortBy,
     resolvedGeometryRef
   });
-
-  // Request WGS84 lon/lat, matching the convention the /gpf modules already
-  // consume. Set it on request.query, which the proxy transport serializes into
-  // the fetch URL.
-  request.query.srsName = "EPSG:4326";
 
   let featureCollection: WfsFeatureCollectionResponse;
   try {
@@ -252,7 +246,6 @@ export type GeometryFeatureByIdQueryDeps = {
  * - validates an optional `select` against the embedded catalog and appends the
  *   geometry column; without `select`, omits `propertyName` so every property is
  *   returned;
- * - requests WGS84 (`EPSG:4326`, [lon, lat]) like the query path;
  * - enforces strict cardinality (0 or >1 results throw);
  * - returns the untransformed single-feature collection — never `postProcessFeatureCollection`
  *   (which would null the geometry).
@@ -277,10 +270,6 @@ export async function runGeometryFeatureByIdQuery(
     input.feature_id,
     propertyName,
   );
-
-  // Request WGS84 lon/lat, matching the query path and the /gpf convention. Set it
-  // on request.query, which the proxy transport serializes into the fetch URL.
-  request.query.srsName = "EPSG:4326";
 
   const featureCollection = await wfsClient.fetchFeatureCollection(request);
 

@@ -41,7 +41,7 @@ describe("proxy (level 1)", () => {
 
       const body = (await res.json()) as {
         type?: string;
-        features?: { geometry?: { type?: string } }[];
+        features?: { geometry?: { type?: string; coordinates?: unknown[] } }[];
       };
       expect(body.type).toBe("FeatureCollection");
       expect(Array.isArray(body.features)).toBe(true);
@@ -49,6 +49,12 @@ describe("proxy (level 1)", () => {
       // Geometry must be present (the proxy returns full geometry, unlike the LLM path).
       expect(body.features![0].geometry).toBeTruthy();
       expect(body.features![0].geometry!.type).toMatch(/Polygon/);
+      // Axis order: GeoJSON output must be WGS84 lon, lat (RFC 7946)
+      const [lon, lat] = body.features![0].geometry!.coordinates!.flat(3) as number[];
+      expect(lon).toBeGreaterThan(2.2);
+      expect(lon).toBeLessThan(2.5);
+      expect(lat).toBeGreaterThan(48.8);
+      expect(lat).toBeLessThan(48.95);
     },
     INTEGRATION_CONFIG.timeout,
   );
