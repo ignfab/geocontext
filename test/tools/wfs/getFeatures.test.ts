@@ -367,7 +367,7 @@ describe("Test GpfGetFeaturesTool", () => {
     }
     expect(textContent.text).toContain("Paramètres invalides");
     expect(textContent.text).toContain("Un seul filtre spatial est autorisé");
-    expect(textContent.text).toContain("bbox_filter, intersects_point_filter");
+    expect(textContent.text).toContain("`bbox_filter` et `intersects_point_filter`");
     expect(mockGetFeatureType).not.toHaveBeenCalled();
     expect(mockFetchJSONPost).not.toHaveBeenCalled();
   });

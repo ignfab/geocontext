@@ -43,15 +43,17 @@ export function spatialExtraRequiresFilter(
   return GPF_SPATIAL_EXTRAS_REQUIRING_FILTER.includes(extra as SpatialExtraRequiringFilterOption);
 }
 
-export const GPF_SPATIAL_EXTRAS_DOCNAMES = GPF_GET_FEATURES_SPATIAL_EXTRAS
-  .map((name) => `\`${name}\``)
-  .join(", ")
-  .replace(/, ([^,]*)$/, ' et $1');
+export function formatDocNames(names: readonly string[], conjunction: "et" | "ou") {
+  return names
+    .map((name) => `\`${name}\``)
+    .join(", ")
+    .replace(/, ([^,]*)$/, ` ${conjunction} $1`);
+}
 
-export const GPF_GET_FEATURE_BY_ID_SPATIAL_EXTRAS_DOCNAMES = GPF_GET_FEATURE_BY_ID_SPATIAL_EXTRAS
-  .map((name) => `\`${name}\``)
-  .join(", ")
-  .replace(/, ([^,]*)$/, ' et $1');
+export const GPF_SPATIAL_EXTRAS_DOCNAMES = formatDocNames(GPF_GET_FEATURES_SPATIAL_EXTRAS, "et");
+
+export const GPF_GET_FEATURE_BY_ID_SPATIAL_EXTRAS_DOCNAMES =
+  formatDocNames(GPF_GET_FEATURE_BY_ID_SPATIAL_EXTRAS, "et");
 
 // --- Shared Clauses ---
 
@@ -142,10 +144,7 @@ const gpfSpatialFilterInputSchema = z.object({
 
 export const GPF_GET_FEATURES_SPATIAL_FILTER_KEYS =
   gpfSpatialFilterInputSchema.keyof().options;
-export const GPF_SPATIAL_FILTER_DOCNAMES = GPF_GET_FEATURES_SPATIAL_FILTER_KEYS
-  .map((name) => `\`${name}\``)
-  .join(", ")
-  .replace(/, ([^,]*)$/, ' ou $1');
+export const GPF_SPATIAL_FILTER_DOCNAMES = formatDocNames(GPF_GET_FEATURES_SPATIAL_FILTER_KEYS, "ou");
 
 /**
  * Lines shared by both `spatial_extras` descriptions. How `centroid` and `bbox`
@@ -208,11 +207,10 @@ function assertSpatialExtraSpatialFilterConsistency(input: z.infer<typeof gpfGet
     const { incompatibleFilter, incompatibleReason } = FILTER_DEPENDENT_EXTRA_RULES[extra];
 
     if (usedSpatialFilters.length === 0) {
-      const compatibleFilters = GPF_GET_FEATURES_SPATIAL_FILTER_KEYS
-        .filter((key) => key !== incompatibleFilter)
-        .map((name) => `\`${name}\``)
-        .join(", ")
-        .replace(/, ([^,]*)$/, ' ou $1');
+      const compatibleFilters = formatDocNames(
+        GPF_GET_FEATURES_SPATIAL_FILTER_KEYS.filter((key) => key !== incompatibleFilter),
+        "ou",
+      );
       ctx.addIssue({
         code: "custom",
         path: ["spatial_extras"],
@@ -262,7 +260,7 @@ function assertSpatialFilterExclusion(input : Record<string, unknown>, ctx : z.R
     ctx.addIssue({
       code: "custom",
       path: ["spatial_filters"],
-      message: `Un seul filtre spatial est autorisé (${usedSpatialFilters.join(", ")} fournis).`,
+      message: `Un seul filtre spatial est autorisé (${formatDocNames(usedSpatialFilters, "et")} fournis).`,
     });
   }
 }

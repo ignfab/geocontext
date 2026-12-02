@@ -10,7 +10,7 @@
 import type { GpfFeatureType } from "./catalog.js";
 import type { OgcCollectionProperty } from "@ignfab/gpf-schema-store";
 import type { Geometry } from "geojson";
-import { GPF_GET_FEATURES_SPATIAL_EXTRAS, type SpatialExtraOptions } from "./schema.js";
+import { GPF_GET_FEATURES_SPATIAL_EXTRAS, formatDocNames, type SpatialExtraOptions } from "./schema.js";
 
 // --- Geometry Resolution ---
 
@@ -135,14 +135,6 @@ export function validateSelectProperty(featureType: GpfFeatureType, propertyName
 
 // --- Spatial Extras Validation ---
 
-/** Formats extra names for an error message: "`a`", "`a` et `b`", "`a`, `b` et `c`". */
-function formatExtraNames(extras: readonly string[]) {
-  return extras
-    .map((extra) => `\`${extra}\``)
-    .join(", ")
-    .replace(/, ([^,]*)$/, " et $1");
-}
-
 export function validateSpatialExtras(featureType: GpfFeatureType, geometryName: string, spatial_extras?: SpatialExtraOptions[]) {
   // Nothing to validate without extras: do not read the geometry format, which
   // cartographic callers (always `[]`) never need.
@@ -173,7 +165,7 @@ export function validateSpatialExtras(featureType: GpfFeatureType, geometryName:
       const faultyExtra = spatial_extras.filter(x => extras.includes(x));
       if (faultyExtra.length > 0) {
         const verb = faultyExtra.length > 1 ? "ne peuvent être calculés" : "ne peut être calculé";
-        problems.push(`${formatExtraNames(faultyExtra)} ${verb} que sur une géométrie ${required}, or la géométrie renvoyée sera ${dimensionName}`);
+        problems.push(`${formatDocNames(faultyExtra, "et")} ${verb} que sur une géométrie ${required}, or la géométrie renvoyée sera ${dimensionName}`);
         faultyExtras.push(...faultyExtra);
       }
     }
@@ -181,7 +173,7 @@ export function validateSpatialExtras(featureType: GpfFeatureType, geometryName:
   if (problems.length > 0) {
     // Listed in the order of the request.
     const extrasToRemove = spatial_extras.filter((extra) => faultyExtras.includes(extra));
-    throw new Error(`${problems.join(". ")}. Retirez ${formatExtraNames(extrasToRemove)} de spatial_extras.`);
+    throw new Error(`${problems.join(". ")}. Retirez ${formatDocNames(extrasToRemove, "et")} de spatial_extras.`);
   }
 }
 
@@ -225,7 +217,7 @@ export function validateReferenceSpatialExtras(reference: GpfFeatureType | Geome
   }
   if (problems.length > 0) {
     const extrasToRemove = spatial_extras.filter((extra) => faultyExtras.includes(extra));
-    throw new Error(`${problems.join(". ")}. Sinon, retirez ${formatExtraNames(extrasToRemove)} de spatial_extras.`);
+    throw new Error(`${problems.join(". ")}. Sinon, retirez ${formatDocNames(extrasToRemove, "et")} de spatial_extras.`);
   }
 }
 
