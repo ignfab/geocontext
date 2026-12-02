@@ -15,7 +15,9 @@ const geocodeInputSchema = z.strictObject({
   text: z
     .string()
     .trim()
-    .min(1, "le texte ne doit pas être vide")
+    .min(3)
+    .max(200)
+    .regex(/^[\p{L}\p{N}]/u, "doit commencer par une lettre ou un chiffre.")
     .describe("Le texte devant être complété et géocodé"),
   maximumResponses: z
     .number()
