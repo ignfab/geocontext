@@ -109,10 +109,9 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
 
     const result = await runGeometryFeatureQuery(baseInput, { wfsClient: client, resolveTravelTime: unexpectedResolveTravelTime });
 
-    // Geometry, crs and geometry_name must survive (opposite of the LLM trim path).
+    // Geometry and geometry_name must survive (opposite of the LLM trim path).
     expect(result.features?.[0]?.geometry).toEqual(collectionWithGeometry.features?.[0]?.geometry);
     expect(result.features?.[0]?.geometry).not.toBeNull();
-    expect((result as { crs?: unknown }).crs).toBeDefined();
     expect(result.features?.[0]?.geometry_name).toBe("geometrie");
   });
 
@@ -153,6 +152,7 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
   it.each([
     ["an HTTP-200 error body", { exceptions: [{ text: "boom" }] }],
     ["an empty object", {}],
+    ["a null body", null],
     ["a non-array features field", { type: "FeatureCollection", features: "nope" }],
     ["a missing type", { features: [] }],
   ])("rejects an off-contract response (%s) as a 502, not a valid layer", async (_label, badResponse) => {

@@ -55,6 +55,7 @@ describe("proxy (level 1)", () => {
       expect(lon).toBeLessThan(2.5);
       expect(lat).toBeGreaterThan(48.8);
       expect(lat).toBeLessThan(48.95);
+      expect(body).not.toHaveProperty("crs");
     },
     INTEGRATION_CONFIG.timeout,
   );

@@ -12,4 +12,5 @@ export type WfsFeatureCollectionResponse = Record<string, unknown> & {
   totalFeatures?: number;
   numberMatched?: number | "unknown";
   numberReturned?: number;
+  crs?: { type?: string; properties?: { name?: string } } | null;
 };
