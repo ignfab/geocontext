@@ -59,6 +59,10 @@ describe("distance helper", () => {
       expect(ellipsoidalDistance(paris.coordinates, antipode)).toBeCloseTo(20003931.46, 2);
     });
 
+    it("computes the spherical distance between antipodal points", () => {
+      expect(haversine([0.5, 2.5], [-179.5, -2.5])).toBeCloseTo(Math.PI * 6_371_000, 2);
+    });
+
     it("computes Paris->Marseille", () => {
       const result = distance(paris, marseille);
       expectCloseRatio(result.distance, 662_488.38, 0.0005, "Paris-Marseille distance");

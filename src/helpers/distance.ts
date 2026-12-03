@@ -87,7 +87,7 @@ export function haversine(a: Position, b: Position): number {
   const phi2 = b[1]*DEG_TO_RAD;
   const dPhi = phi2 - phi1;
   const dLambda = (b[0] - a[0])*DEG_TO_RAD;
-  const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+  const h = Math.min(1, Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2);
   return EARTH_RADIUS_M * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
