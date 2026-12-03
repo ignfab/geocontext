@@ -30,7 +30,9 @@ import { midpoint } from "@turf/midpoint";
  * The search is monotone rather than convergent: step 3 only ever adopts a pair
  * that beats the incumbent (with a 5mm tolerance), so the result is the best of
  * the candidates seen. Every candidate is a genuine (point on A, point on B)
- * pair, hence an upper bound on the true distance.
+ * pair, hence an upper bound on the true distance. The bound is not always
+ * tight: both planes misjudge pairs thousands of km apart, so far-apart
+ * geometries can come out too long.
  *
  * Every planar search goes through an STR-tree of facets, so the cost stays
  * near-linear in the vertex count (see `planarNearestLocations`).

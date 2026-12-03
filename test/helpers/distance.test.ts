@@ -774,6 +774,16 @@ describe("distance helper", () => {
       expectThrowBothWays(a, b, /Convergence error/);
     });
 
+    // Known limit: both planes misjudge pairs this far apart.
+    // The seed settles on [91, -73]–[-27, 40] (15 127 km) and the azimuthal pass
+    // centered there finds it again, never the nearer [129, -14]–[-1, 85].
+    it.fails("finds the minimum between far-apart lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[91, -73], [129, -14]] };
+      const b: Geometry = { type: "LineString", coordinates: [[-27, 40], [-1, 85]] };
+      // Brute-force minimum, from vertex [129, -14] to vertex [-1, 85].
+      expect(ensureSymmetricDistance(a, b, "far-apart lines, unreached minimum")).toBe(11_917_773.9);
+    });
+
     it("keeps the refinement's pair on a long lon/lat-linear edge", () => {
       const v: LineString = { type: "LineString", coordinates: [[0.65, 48.01], [0.7, 48.0009], [0.75, 48.01]] };
       const parallel: LineString = { type: "LineString", coordinates: [[0, 48], [1.4, 48]] };
