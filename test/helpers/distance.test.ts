@@ -714,12 +714,10 @@ describe("distance helper", () => {
       expectCloseRatio(result.point2[1], -57.89895966720661, 0.001, "long sub-antarctic lines point2 lat");
     });
 
-    // Both edges span tens of degrees, so the linear lon/lat path they stand
-    // for and the geodesic the azimuthal plane refines along separate enough
-    // that the refinement's candidate pair drifts hundreds of km off the real
-    // edges (see the loop in `distance` for why that guard exists at all).
-    // Caught here as a thrown error rather than a silently wrong distance.
-    it("throws instead of returning a wrong distance for two very long, far-apart lines", () => {
+    // Both edges span tens of degrees: as single azimuthal chords they would
+    // stray hundreds of km from the lon/lat paths they stand for, hence the
+    // split into `MAX_EDGE_DEG` chords and the snap back onto the real edges.
+    it("computes the distance between two very long, far-apart lines", () => {
       const a: Geometry = {
         type: "LineString",
         coordinates: [
@@ -734,7 +732,43 @@ describe("distance helper", () => {
           [-38.53770555856234, -89],
         ],
       };
+      // Brute-force minimum over both edges, sampled finely.
+      expect(ensureSymmetricDistance(a, b, "very long, far-apart lines")).toBe(5_852_401.52);
+    });
+
+    // On these ~5 900 and ~3 700 km lines, unsplit chords made the passes creep
+    // towards a pair 253 km above the minimum, and run out before settling.
+    it("finds the vertex-to-edge minimum between two long lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[-38, 1], [8, 31]] };
+      const b: Geometry = { type: "LineString", coordinates: [[34, -33], [0, -56]] };
+      // Brute-force minimum, from vertex [-38, 1] to b's edge.
+      expect(ensureSymmetricDistance(a, b, "long lines, vertex-to-edge minimum")).toBe(7_174_541.31);
+    });
+
+    // The planar seed picks the vertex pair [-29, -6]–[64, 9], 1 130 km farther
+    // than the real minimum: the passes have to leave it.
+    it("leaves the seed's vertex pair for a nearer one on far-apart lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[-41, 33], [-29, -6]] };
+      const b: Geometry = { type: "LineString", coordinates: [[64, 9], [71, 40]] };
+      // Brute-force minimum, from vertex [-41, 33] to vertex [71, 40].
+      expect(ensureSymmetricDistance(a, b, "far-apart lines, misleading seed")).toBe(9_309_043.6);
+    });
+
+    // ~12 860 km apart, b's nearest point lies 5 000 km along b from the seed's
+    // vertex: each azimuthal pass only moves it part of the way (at most 935 km),
+    // and the 10th pass still gains 1.5 km, 0.8 km short of the minimum.
+    it("throws when the refinement runs out of passes", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[82, -74], [115, -29]] };
+      const b: Geometry = { type: "LineString", coordinates: [[-132, 16], [-160, 74]] };
       expectThrowBothWays(a, b, /Convergence error/);
+    });
+
+    it("keeps the refinement's pair on a long lon/lat-linear edge", () => {
+      const v: LineString = { type: "LineString", coordinates: [[0.65, 48.01], [0.7, 48.0009], [0.75, 48.01]] };
+      const parallel: LineString = { type: "LineString", coordinates: [[0, 48], [1.4, 48]] };
+      const expected = Math.round(haversine([0.7, 48.0009], [0.7, 48]) * 100) / 100;
+      expect(ensureSymmetricDistance(v, parallel, "V tip above a long parallel edge")).toBe(expected);
+      expect(distance(v, parallel).point2[1]).toBe(48);
     });
 
     it("regresses the concrete RBush false-pruning case with a poleward nearest edge", () => {

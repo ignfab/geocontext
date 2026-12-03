@@ -294,20 +294,39 @@ function makeEquirectangular(lat0: number, metric: Metric) {
 }
 
 /**
- * Projects a GeoJSON Geometry through `project`, returning a new Geometry of
- * the same type with projected coordinates.
+ * Longest edge, in degrees, the azimuthal passes project as a single chord.
+ * A chord strays from the lon/lat path it stands for with the square of its
+ * length: hundreds of km on edges spanning tens of degrees, ~1 m at 0.1°.
+ * The seed's equirectangular plane, affine in lon/lat, needs no split.
  */
-function projectGeometry(geom: Geometry, project: (_: Position) => Position): Geometry {
-  const projRing = (ring: Position[]) => ring.map(project);
+const MAX_EDGE_DEG = 0.1;
+
+/** Splits edges longer than `MAX_EDGE_DEG` evenly: same lon/lat path, shorter chords. */
+function densify(line: Position[]): Position[] {
+  const out = line.slice(0, 1);
+  for (let i = 1; i < line.length; i++) {
+    const n = Math.ceil(Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / MAX_EDGE_DEG);
+    for (let k = 1; k < n; k++) out.push(pointOnSegment(line[i - 1], line[i], k / n));
+    out.push(line[i]);
+  }
+  return out;
+}
+
+/**
+ * Projects a GeoJSON Geometry through `project`, returning a new Geometry of
+ * the same type with projected coordinates, edges split first when `dense`.
+ */
+function projectGeometry(geom: Geometry, project: (_: Position) => Position, dense = false): Geometry {
+  const projRing = (ring: Position[]) => (dense ? densify(ring) : ring).map(project);
   switch (geom.type) {
     case "Point":           return { type: "Point", coordinates: project(geom.coordinates) };
     case "MultiPoint":      return { type: "MultiPoint", coordinates: geom.coordinates.map(project) };
-    case "LineString":      return { type: "LineString", coordinates: geom.coordinates.map(project) };
+    case "LineString":      return { type: "LineString", coordinates: projRing(geom.coordinates) };
     case "MultiLineString": return { type: "MultiLineString", coordinates: geom.coordinates.map(projRing) };
     case "Polygon":         return { type: "Polygon", coordinates: geom.coordinates.map(projRing) };
     case "MultiPolygon":    return { type: "MultiPolygon", coordinates: geom.coordinates.map(poly => poly.map(projRing)) };
     case "GeometryCollection":
-      return { type: "GeometryCollection", geometries: geom.geometries.map(g => projectGeometry(g, project)) };
+      return { type: "GeometryCollection", geometries: geom.geometries.map(g => projectGeometry(g, project, dense)) };
   }
 }
 
@@ -354,9 +373,15 @@ function actualClosestOnGeometryLocation(locA: GeometryLocation, locB: GeometryL
   const mislabeledPointSide = locA.getGeometryComponent() === locB.getGeometryComponent();
   const segA = getSegment(locA);
   const segB = mislabeledPointSide ? undefined : getSegment(locB);
+  const onEdge = (loc: GeometryLocation, seg: ReturnType<typeof getSegment>): Position => {
+    const p = unproj(loc.getCoordinate() as JstsCoord);
+    // Off a vertex, a planar location can unproject off its lon/lat-linear edge,
+    // which the azimuthal plane bends: snap it back onto that edge.
+    return seg ? nearestOnSegment(p, seg.start, seg.stop, pointDistance).point : p;
+  };
   const candidates = [];
-  if (segA) candidates.push({ point: unproj(locB.getCoordinate() as JstsCoord), seg: segA, rev: true });
-  if (segB) candidates.push({ point: unproj(locA.getCoordinate() as JstsCoord), seg: segB, rev: false });
+  if (segA) candidates.push({ point: onEdge(locB, segB), seg: segA, rev: true });
+  if (segB) candidates.push({ point: onEdge(locA, segA), seg: segB, rev: false });
   if (candidates.length == 0) { // both sides are isolated points
     const pA = unproj(locA.getCoordinate() as JstsCoord);
     const pB = unproj(locB.getCoordinate() as JstsCoord);
@@ -432,8 +457,8 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
   for (let i = 0; i < MAX_REFINEMENT_PASSES && !converged; i++) {
     const center = midpoint(best.point1, best.point2).geometry.coordinates;
     const { project, unproject, reverseMap } = makeAzimuthalEquidistant(center, metric);
-    const projA = projectGeometry(gA, project);
-    const projB = projectGeometry(gB, project);
+    const projA = projectGeometry(gA, project, true);
+    const projB = projectGeometry(gB, project, true);
     const [newLocA, newLocB] = planarNearestLocations(reader.read(projA), reader.read(projB));
     const newBest = actualClosestOnGeometryLocation(newLocA, newLocB, pointDistance, unproject, reverseMap);
     if (newBest.distance > best.distance + TOLERANCE_M) {
@@ -441,10 +466,10 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
       // incumbent. Not a fixed point, despite the flag: unlike the seed's
       // equirectangular plane, which is affine in lon/lat and therefore maps
       // edges to edges, a straight line in the azimuthal plane is a geodesic
-      // rather than the lon/lat-linear edge it stands for. On edges spanning
-      // thousands of kilometres the two curves separate far enough that the
-      // planar pair can name a point off the geometry, and this branch is what
-      // keeps such a pair from being adopted.
+      // rather than the lon/lat-linear edge it stands for. Splitting edges
+      // (`MAX_EDGE_DEG`) narrows the gap between the two curves without closing
+      // it, so the planar pair, once snapped back onto the edges, can still
+      // measure worse than the incumbent.
       converged = true;
       break;
     }
