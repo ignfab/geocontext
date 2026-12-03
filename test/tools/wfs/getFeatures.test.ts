@@ -467,6 +467,7 @@ describe("Test GpfGetFeaturesTool", () => {
     expect(response.isError).toBeUndefined();
     expect(requests).toHaveLength(1);
     expect(requests[0].query.exceptions).toEqual("application/json");
+    expect(requests[0].query.srsName).toEqual("EPSG:4326");
     expect(requests[0].query.count).toEqual("7");
     expect(requests[0].query.propertyName).toEqual("code_insee,population");
     expect(requests[0].query.sortBy).toEqual("population D");

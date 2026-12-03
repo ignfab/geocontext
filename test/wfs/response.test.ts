@@ -31,7 +31,6 @@ describe("wfs_engine/response", () => {
     it("should remove geometry and geometry_name, set geometry to null, and add feature_ref", () => {
       const result = transformFeatureCollectionResponse({
         type: "FeatureCollection",
-        crs: { type: "name", properties: { name: "EPSG:4326" } },
         features: [
           {
             id: "commune.1",
@@ -42,7 +41,6 @@ describe("wfs_engine/response", () => {
         ],
       }, { typename: "TEST:type", spatial_extras: [] });
 
-      expect(result).not.toHaveProperty("crs");
       const features = getFeatures(result);
 
       expect(features).toHaveLength(1);

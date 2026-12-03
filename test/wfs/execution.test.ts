@@ -152,6 +152,33 @@ describe("WfsClient", () => {
     });
   });
 
+  const request = { method: "POST" as const, url: "https://data.geopf.fr/wfs", query: { typeNames: "BDTOPO_V3:batiment" }, body: "" };
+
+  describe.each([
+    ["fetchFeatureCollection", () => wfsClient.fetchFeatureCollection(request)],
+    ["fetchMultiTypename", () => wfsClient.fetchMultiTypename({ typenames: ["BDTOPO_V3:batiment"], errorLabel: "BDTOPO" })],
+  ])("%s", (_method, fetchCollection) => {
+    it.each([
+      ["the WFS URN form", { type: "name", properties: { name: "urn:ogc:def:crs:EPSG::4326" } }],
+      ["the short EPSG:4326 form", { type: "name", properties: { name: "EPSG:4326" } }],
+      ["null, as on an empty result", null],
+    ])("should drop a WGS84 crs given as %s", async (_label, crs) => {
+      mockPost.mockResolvedValue({ type: "FeatureCollection", features: [], crs });
+      await expect(fetchCollection()).resolves.toStrictEqual({ type: "FeatureCollection", features: [] });
+    });
+
+    it("should reject a non-WGS84 crs as a 502", async () => {
+      mockPost.mockResolvedValue({
+        type: "FeatureCollection",
+        features: [],
+        crs: { type: "name", properties: { name: "urn:ogc:def:crs:EPSG::2154" } },
+      });
+      const promise = fetchCollection();
+      await expect(promise).rejects.toMatchObject({ name: "ServiceResponseError", httpStatus: 502 });
+      await expect(promise).rejects.toThrow(/CRS inattendu.*EPSG::2154/);
+    });
+  });
+
   it("should extract matched count from numberMatched", () => {
     expect(getMatchedFeatureCount({ numberMatched: 42 })).toEqual(42);
   });

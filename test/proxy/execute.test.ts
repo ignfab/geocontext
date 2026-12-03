@@ -109,10 +109,9 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
 
     const result = await runGeometryFeatureQuery(baseInput, { wfsClient: client, resolveTravelTime: unexpectedResolveTravelTime });
 
-    // Geometry, crs and geometry_name must survive (opposite of the LLM trim path).
+    // Geometry and geometry_name must survive (opposite of the LLM trim path).
     expect(result.features?.[0]?.geometry).toEqual(collectionWithGeometry.features?.[0]?.geometry);
     expect(result.features?.[0]?.geometry).not.toBeNull();
-    expect((result as { crs?: unknown }).crs).toBeDefined();
     expect(result.features?.[0]?.geometry_name).toBe("geometrie");
   });
 
@@ -153,6 +152,7 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
   it.each([
     ["an HTTP-200 error body", { exceptions: [{ text: "boom" }] }],
     ["an empty object", {}],
+    ["a null body", null],
     ["a non-array features field", { type: "FeatureCollection", features: "nope" }],
     ["a missing type", { features: [] }],
   ])("rejects an off-contract response (%s) as a 502, not a valid layer", async (_label, badResponse) => {
@@ -269,6 +269,7 @@ describe("proxy/execute · runGeometryFeatureQuery", () => {
     // The by-id request targets the reference typename with its geometry column.
     expect(requests[0].query.typeNames).toBe("ADMINEXPRESS-COG.LATEST:departement");
     expect(requests[0].query.featureID).toBe("departement.25");
+    expect(requests[0].query.srsName).toBe("EPSG:4326");
     // The main request carries an INTERSECTS predicate compiled from the resolved geometry.
     expect(requests[1].body).toContain("INTERSECTS");
     expect(result.features?.[0]?.geometry).not.toBeNull();
