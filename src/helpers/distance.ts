@@ -1,7 +1,7 @@
 import GeoJSONReader from "jsts/org/locationtech/jts/io/GeoJSONReader.js";
-import DistanceOp from "jsts/org/locationtech/jts/operation/distance/DistanceOp.js";
 import IndexedFacetDistance from "jsts/org/locationtech/jts/operation/distance/IndexedFacetDistance.js";
-import RelateOp from "jsts/org/locationtech/jts/operation/relate/RelateOp.js";
+import ComponentCoordinateExtracter from "jsts/org/locationtech/jts/geom/util/ComponentCoordinateExtracter.js";
+import PointLocator from "jsts/org/locationtech/jts/algorithm/PointLocator.js";
 import type { Geometry, Position } from "geojson";
 import geodesic from "geographiclib-geodesic";
 import { GeometryFactory } from "jsts/org/locationtech/jts/geom.js";
@@ -319,7 +319,7 @@ function projectGeometry(geom: Geometry, project: (_: Position) => Position): Ge
  * segment lists, which is quadratic: for two 10 000-vertex polygons that is
  * ~900 ms a pass against ~5 ms here. The trade is that facets carry no notion
  * of interior, so this only finds the nearest pair once the geometries are
- * already known not to intersect — see the `RelateOp.intersects` guard below.
+ * already known not to intersect — see `commonPoint` below.
  */
 function planarNearestLocations(jstsA: JstsGeometry, jstsB: JstsGeometry): GeometryLocation[] {
   return new IndexedFacetDistance(jstsA).nearestLocations(jstsB) as GeometryLocation[];
@@ -375,6 +375,20 @@ function actualClosestOnGeometryLocation(locA: GeometryLocation, locB: GeometryL
 }
 
 /**
+ * A point common to both geometries, or `undefined` when they are disjoint.
+ * Facets 1e-9° (~0.1 mm) apart count as touching, so a rounding error cannot
+ * hide a vertex lying on the other's edge.
+ */
+function commonPoint(a: JstsGeometry, b: JstsGeometry): JstsCoord | undefined {
+  const facets = new IndexedFacetDistance(a);
+  if (facets.isWithinDistance(b, 1e-9)) return facets.nearestPoints(b)[0];
+  const locator = new PointLocator();
+  const vertexIn = (g: JstsGeometry, h: JstsGeometry): JstsCoord | undefined =>
+    ComponentCoordinateExtracter.getCoordinates(h).toArray().find((c: JstsCoord | null) => c !== null && locator.intersects(c, g));
+  return vertexIn(a, b) ?? vertexIn(b, a);
+}
+
+/**
  * Compute geodesic distance in meters between gA and gB, with closest points.
  *
  * @param {object} gA GeoJSON Geometry
@@ -395,12 +409,10 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
   const envA = jstsA.getEnvelopeInternal();
   const envB = jstsB.getEnvelopeInternal();
 
-  // Check whether the distance is 0.
-  // If an intersection is detected via the cheaper `RelateOp.intersects`,
-  // use the costlier DistanceOp to retrieve the intersection point.
-  if (envA.distance(envB) === 0 && RelateOp.intersects(jstsA, jstsB)) {
-    const [n1] = new DistanceOp(jstsA, jstsB).nearestPoints();
-    return { distance: 0, point1: [n1.x, n1.y], point2: [n1.x, n1.y] };
+  // Settle the zero-distance cases when the bounding boxes overlap.
+  const common = envA.distance(envB) === 0 ? commonPoint(jstsA, jstsB) : undefined;
+  if (common) {
+    return { distance: 0, point1: [common.x, common.y], point2: [common.x, common.y] };
   }
 
   // Seed on the exact planar nearest pair. `actualClosestOnGeometryLocation`

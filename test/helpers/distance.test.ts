@@ -231,6 +231,26 @@ describe("distance helper", () => {
       expect(ensureSymmetricDistance(pointOutside, polygonWithDuplicateVertex, "duplicate vertex polygon outside point")).toBeGreaterThan(0);
       expect(result.point1).toEqual([10, 10]);
     });
+
+    it("handles an invalid polygon whose hole crosses its shell", () => {
+      const invalid: Polygon = {
+        type: "Polygon",
+        coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], [[3, 1], [5, 1], [5, 3], [3, 3], [3, 1]]],
+      };
+      expectZeroBothWays({ type: "Point", coordinates: [1.5, 1.5] }, invalid, "point in shell");
+      expectZeroBothWays({ type: "LineString", coordinates: [[-1, 2], [1, 2]] }, invalid, "line across shell");
+      expect(ensureSymmetricDistance({ type: "Point", coordinates: [3.5, 2] }, invalid, "point in hole")).toBeGreaterThan(0);
+      expect(ensureSymmetricDistance({ type: "Point", coordinates: [3.5, 2] }, { ...invalid, coordinates: [...invalid.coordinates, []] }, "empty ring")).toBeGreaterThan(0);
+    });
+
+    it("handles an invalid MultiPolygon whose parts overlap", () => {
+      const invalid: MultiPolygon = {
+        type: "MultiPolygon",
+        coordinates: [[[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]], [[[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]]]],
+      };
+      expectZeroBothWays({ type: "Point", coordinates: [1.5, 1.5] }, invalid, "point in overlap");
+      expect(ensureSymmetricDistance({ type: "LineString", coordinates: [[2.5, 0.2], [2.9, 0.6]] }, invalid, "line outside")).toBeGreaterThan(0);
+    });
   });
 
   describe("antimeridian and poles", () => {
@@ -238,14 +258,14 @@ describe("distance helper", () => {
     //
     // The rejection is load-bearing, not merely conservative. Two steps of the
     // pipeline read raw lon/lat degrees as a plane: the zero-distance test
-    // (`RelateOp.intersects`) and the equirectangular seed. A ring with a
+    // (`commonPoint`) and the equirectangular seed. A ring with a
     // |Δlon| > 180° edge is a different shape in that plane — it wraps the long
     // way round the globe — so both steps answer about the wrong geometry:
     //   - containment goes undetected, because the planar interior is the
     //     complement of the intended one (a point inside a 170°..190° polygon
     //     is reported ~220 km away from it instead of at distance 0),
     //   - worse, the planar phantom of a crossing LineString sweeps the
-    //     hemisphere it never visits, so `intersects` fires against unrelated
+    //     hemisphere it never visits, so `commonPoint` fires against unrelated
     //     geometry: a 165°..-174.5° line is reported as intersecting a box at
     //     lon 23°..28°, i.e. distance 0 instead of ~13 000 km.
     // Only the azimuthal refinement is antimeridian-safe, since it projects each
