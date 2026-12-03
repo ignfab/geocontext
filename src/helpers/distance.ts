@@ -1,7 +1,7 @@
 import GeoJSONReader from "jsts/org/locationtech/jts/io/GeoJSONReader.js";
-import DistanceOp from "jsts/org/locationtech/jts/operation/distance/DistanceOp.js";
 import IndexedFacetDistance from "jsts/org/locationtech/jts/operation/distance/IndexedFacetDistance.js";
-import RelateOp from "jsts/org/locationtech/jts/operation/relate/RelateOp.js";
+import ComponentCoordinateExtracter from "jsts/org/locationtech/jts/geom/util/ComponentCoordinateExtracter.js";
+import PointLocator from "jsts/org/locationtech/jts/algorithm/PointLocator.js";
 import type { Geometry, Position } from "geojson";
 import geodesic from "geographiclib-geodesic";
 import { GeometryFactory } from "jsts/org/locationtech/jts/geom.js";
@@ -30,7 +30,9 @@ import { midpoint } from "@turf/midpoint";
  * The search is monotone rather than convergent: step 3 only ever adopts a pair
  * that beats the incumbent (with a 5mm tolerance), so the result is the best of
  * the candidates seen. Every candidate is a genuine (point on A, point on B)
- * pair, hence an upper bound on the true distance.
+ * pair, hence an upper bound on the true distance. The bound is not always
+ * tight: both planes misjudge pairs thousands of km apart, so far-apart
+ * geometries can come out too long.
  *
  * Every planar search goes through an STR-tree of facets, so the cost stays
  * near-linear in the vertex count (see `planarNearestLocations`).
@@ -87,7 +89,7 @@ export function haversine(a: Position, b: Position): number {
   const phi2 = b[1]*DEG_TO_RAD;
   const dPhi = phi2 - phi1;
   const dLambda = (b[0] - a[0])*DEG_TO_RAD;
-  const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
+  const h = Math.min(1, Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2);
   return EARTH_RADIUS_M * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
@@ -239,8 +241,7 @@ function makeAzimuthalEquidistant(center: Position, metric: Metric) {
   function project(p: Position): Position {
     const phi = p[1] * DEG_TO_RAD;
     const lambda = p[0] * DEG_TO_RAD;
-    const cosc = sinPhi0 * Math.sin(phi) + cosPhi0 * Math.cos(phi) * Math.cos(lambda - lambda0);
-    const c = Math.acos(Math.min(1, Math.max(-1, cosc)));
+    const c = haversine(center, p) / EARTH_RADIUS_M;
     if (c < 1e-12) {
       reverseMap.set("0,0", [p[0], p[1]]);
       return [0, 0];
@@ -294,20 +295,39 @@ function makeEquirectangular(lat0: number, metric: Metric) {
 }
 
 /**
- * Projects a GeoJSON Geometry through `project`, returning a new Geometry of
- * the same type with projected coordinates.
+ * Longest edge, in degrees, the azimuthal passes project as a single chord.
+ * A chord strays from the lon/lat path it stands for with the square of its
+ * length: hundreds of km on edges spanning tens of degrees, ~1 m at 0.1°.
+ * The seed's equirectangular plane, affine in lon/lat, needs no split.
  */
-function projectGeometry(geom: Geometry, project: (_: Position) => Position): Geometry {
-  const projRing = (ring: Position[]) => ring.map(project);
+const MAX_EDGE_DEG = 0.1;
+
+/** Splits edges longer than `MAX_EDGE_DEG` evenly: same lon/lat path, shorter chords. */
+function densify(line: Position[]): Position[] {
+  const out = line.slice(0, 1);
+  for (let i = 1; i < line.length; i++) {
+    const n = Math.ceil(Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]) / MAX_EDGE_DEG);
+    for (let k = 1; k < n; k++) out.push(pointOnSegment(line[i - 1], line[i], k / n));
+    out.push(line[i]);
+  }
+  return out;
+}
+
+/**
+ * Projects a GeoJSON Geometry through `project`, returning a new Geometry of
+ * the same type with projected coordinates, edges split first when `dense`.
+ */
+function projectGeometry(geom: Geometry, project: (_: Position) => Position, dense = false): Geometry {
+  const projRing = (ring: Position[]) => (dense ? densify(ring) : ring).map(project);
   switch (geom.type) {
     case "Point":           return { type: "Point", coordinates: project(geom.coordinates) };
     case "MultiPoint":      return { type: "MultiPoint", coordinates: geom.coordinates.map(project) };
-    case "LineString":      return { type: "LineString", coordinates: geom.coordinates.map(project) };
+    case "LineString":      return { type: "LineString", coordinates: projRing(geom.coordinates) };
     case "MultiLineString": return { type: "MultiLineString", coordinates: geom.coordinates.map(projRing) };
     case "Polygon":         return { type: "Polygon", coordinates: geom.coordinates.map(projRing) };
     case "MultiPolygon":    return { type: "MultiPolygon", coordinates: geom.coordinates.map(poly => poly.map(projRing)) };
     case "GeometryCollection":
-      return { type: "GeometryCollection", geometries: geom.geometries.map(g => projectGeometry(g, project)) };
+      return { type: "GeometryCollection", geometries: geom.geometries.map(g => projectGeometry(g, project, dense)) };
   }
 }
 
@@ -319,7 +339,7 @@ function projectGeometry(geom: Geometry, project: (_: Position) => Position): Ge
  * segment lists, which is quadratic: for two 10 000-vertex polygons that is
  * ~900 ms a pass against ~5 ms here. The trade is that facets carry no notion
  * of interior, so this only finds the nearest pair once the geometries are
- * already known not to intersect — see the `RelateOp.intersects` guard below.
+ * already known not to intersect — see `commonPoint` below.
  */
 function planarNearestLocations(jstsA: JstsGeometry, jstsB: JstsGeometry): GeometryLocation[] {
   return new IndexedFacetDistance(jstsA).nearestLocations(jstsB) as GeometryLocation[];
@@ -354,9 +374,15 @@ function actualClosestOnGeometryLocation(locA: GeometryLocation, locB: GeometryL
   const mislabeledPointSide = locA.getGeometryComponent() === locB.getGeometryComponent();
   const segA = getSegment(locA);
   const segB = mislabeledPointSide ? undefined : getSegment(locB);
+  const onEdge = (loc: GeometryLocation, seg: ReturnType<typeof getSegment>): Position => {
+    const p = unproj(loc.getCoordinate() as JstsCoord);
+    // Off a vertex, a planar location can unproject off its lon/lat-linear edge,
+    // which the azimuthal plane bends: snap it back onto that edge.
+    return seg ? nearestOnSegment(p, seg.start, seg.stop, pointDistance).point : p;
+  };
   const candidates = [];
-  if (segA) candidates.push({ point: unproj(locB.getCoordinate() as JstsCoord), seg: segA, rev: true });
-  if (segB) candidates.push({ point: unproj(locA.getCoordinate() as JstsCoord), seg: segB, rev: false });
+  if (segA) candidates.push({ point: onEdge(locB, segB), seg: segA, rev: true });
+  if (segB) candidates.push({ point: onEdge(locA, segA), seg: segB, rev: false });
   if (candidates.length == 0) { // both sides are isolated points
     const pA = unproj(locA.getCoordinate() as JstsCoord);
     const pB = unproj(locB.getCoordinate() as JstsCoord);
@@ -372,6 +398,20 @@ function actualClosestOnGeometryLocation(locA: GeometryLocation, locB: GeometryL
     }
   }
   return best;
+}
+
+/**
+ * A point common to both geometries, or `undefined` when they are disjoint.
+ * Facets 1e-9° (~0.1 mm) apart count as touching, so a rounding error cannot
+ * hide a vertex lying on the other's edge.
+ */
+function commonPoint(a: JstsGeometry, b: JstsGeometry): JstsCoord | undefined {
+  const facets = new IndexedFacetDistance(a);
+  if (facets.isWithinDistance(b, 1e-9)) return facets.nearestPoints(b)[0];
+  const locator = new PointLocator();
+  const vertexIn = (g: JstsGeometry, h: JstsGeometry): JstsCoord | undefined =>
+    ComponentCoordinateExtracter.getCoordinates(h).toArray().find((c: JstsCoord | null) => c !== null && locator.intersects(c, g));
+  return vertexIn(a, b) ?? vertexIn(b, a);
 }
 
 /**
@@ -395,12 +435,10 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
   const envA = jstsA.getEnvelopeInternal();
   const envB = jstsB.getEnvelopeInternal();
 
-  // Check whether the distance is 0.
-  // If an intersection is detected via the cheaper `RelateOp.intersects`,
-  // use the costlier DistanceOp to retrieve the intersection point.
-  if (envA.distance(envB) === 0 && RelateOp.intersects(jstsA, jstsB)) {
-    const [n1] = new DistanceOp(jstsA, jstsB).nearestPoints();
-    return { distance: 0, point1: [n1.x, n1.y], point2: [n1.x, n1.y] };
+  // Settle the zero-distance cases when the bounding boxes overlap.
+  const common = envA.distance(envB) === 0 ? commonPoint(jstsA, jstsB) : undefined;
+  if (common) {
+    return { distance: 0, point1: [common.x, common.y], point2: [common.x, common.y] };
   }
 
   // Seed on the exact planar nearest pair. `actualClosestOnGeometryLocation`
@@ -420,8 +458,8 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
   for (let i = 0; i < MAX_REFINEMENT_PASSES && !converged; i++) {
     const center = midpoint(best.point1, best.point2).geometry.coordinates;
     const { project, unproject, reverseMap } = makeAzimuthalEquidistant(center, metric);
-    const projA = projectGeometry(gA, project);
-    const projB = projectGeometry(gB, project);
+    const projA = projectGeometry(gA, project, true);
+    const projB = projectGeometry(gB, project, true);
     const [newLocA, newLocB] = planarNearestLocations(reader.read(projA), reader.read(projB));
     const newBest = actualClosestOnGeometryLocation(newLocA, newLocB, pointDistance, unproject, reverseMap);
     if (newBest.distance > best.distance + TOLERANCE_M) {
@@ -429,10 +467,10 @@ export function distance(gA: Geometry, gB: Geometry, metric: Metric = "spherical
       // incumbent. Not a fixed point, despite the flag: unlike the seed's
       // equirectangular plane, which is affine in lon/lat and therefore maps
       // edges to edges, a straight line in the azimuthal plane is a geodesic
-      // rather than the lon/lat-linear edge it stands for. On edges spanning
-      // thousands of kilometres the two curves separate far enough that the
-      // planar pair can name a point off the geometry, and this branch is what
-      // keeps such a pair from being adopted.
+      // rather than the lon/lat-linear edge it stands for. Splitting edges
+      // (`MAX_EDGE_DEG`) narrows the gap between the two curves without closing
+      // it, so the planar pair, once snapped back onto the edges, can still
+      // measure worse than the incumbent.
       converged = true;
       break;
     }
