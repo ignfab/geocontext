@@ -239,8 +239,7 @@ function makeAzimuthalEquidistant(center: Position, metric: Metric) {
   function project(p: Position): Position {
     const phi = p[1] * DEG_TO_RAD;
     const lambda = p[0] * DEG_TO_RAD;
-    const cosc = sinPhi0 * Math.sin(phi) + cosPhi0 * Math.cos(phi) * Math.cos(lambda - lambda0);
-    const c = Math.acos(Math.min(1, Math.max(-1, cosc)));
+    const c = haversine(center, p) / EARTH_RADIUS_M;
     if (c < 1e-12) {
       reverseMap.set("0,0", [p[0], p[1]]);
       return [0, 0];

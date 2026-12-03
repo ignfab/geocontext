@@ -545,9 +545,20 @@ describe("distance helper", () => {
           ],
         },
       },
+      {
+        name: "polygon vertex on another polygon's edge",
+        g1: { type: "Polygon", coordinates: [[[2.3009, 48.80045], [2.304, 48.81], [2.298, 48.81], [2.3009, 48.80045]]] },
+        g2: { type: "Polygon", coordinates: [[[2.3, 48.8], [2.31, 48.805], [2.31, 48.795], [2.3, 48.79], [2.3, 48.8]]] },
+      },
     ];
 
     it.each(cases)("returns zero for $name", ({ g1, g2, name }) => expectZeroBothWays(g1, g2, name));
+
+    it("measures a 2 cm gap between a point and a line vertex", () => {
+      const point: Point = { type: "Point", coordinates: [2.35, 48.85] };
+      const line: LineString = { type: "LineString", coordinates: [[2.35, 48.8500002], [2.36, 48.86]] };
+      expect(ensureSymmetricDistance(point, line, "2 cm gap")).toBe(0.02);
+    });
   });
 
   describe("line/segment regression scenarios", () => {
