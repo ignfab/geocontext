@@ -142,18 +142,22 @@ function pointOnSegment(a: Position, b: Position, t: number): Position {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
-/** Maps one lon/lat position to its unit vector on the Earth sphere. */
-function toUnitVector([lon, lat]: Position): [number, number, number] {
+/**
+ * Maps one lon/lat position to 3D: its unit vector on the Earth sphere when `e2` is 0,
+ * else its position on the ellipsoid of squared eccentricity `e2` and semi-major axis 1.
+ */
+function toCartesian([lon, lat]: Position, e2: number): [number, number, number] {
   const phi = lat*DEG_TO_RAD;
   const lambda = lon*DEG_TO_RAD;
-  return [Math.cos(phi) * Math.cos(lambda), Math.cos(phi) * Math.sin(lambda), Math.sin(phi)];
+  const n = 1 / Math.sqrt(1 - e2 * Math.sin(phi) ** 2); // prime-vertical radius
+  return [n * Math.cos(phi) * Math.cos(lambda), n * Math.cos(phi) * Math.sin(lambda), n * (1 - e2) * Math.sin(phi)];
 }
 
 /** Projects a point onto a segment in 3D chord space and clamps the result to [0,1]. */
-function chordProjection(p: Position, a: Position, b: Position): number {
-  const [px, py, pz] = toUnitVector(p);
-  const [ax, ay, az] = toUnitVector(a);
-  const [bx, by, bz] = toUnitVector(b);
+function chordProjection(p: Position, a: Position, b: Position, e2: number): number {
+  const [px, py, pz] = toCartesian(p, e2);
+  const [ax, ay, az] = toCartesian(a, e2);
+  const [bx, by, bz] = toCartesian(b, e2);
   const dx = bx - ax, dy = by - ay, dz = bz - az;
   const length2 = dx * dx + dy * dy + dz * dz;
   if (length2 < 1e-18) return 0; // squared chord length ≈ 0 → degenerate segment, return t=0
@@ -167,7 +171,7 @@ function nearestOnSegment(p: Position, a: Position, b: Position, pointDistance: 
 
   // Start from the orthogonal projection in 3D chord space, then refine locally
   // on the actual lon/lat segment with progressively smaller steps.
-  let t = chordProjection(p, a, b);
+  let t = chordProjection(p, a, b, pointDistance === ellipsoidalDistance ? WGS84_ECCENTRICITY_SQ : 0);
   let best = distanceAt(t);
   const segmentLengthMeters = pointDistance(a, b);
   const arcAngle = segmentLengthMeters / EARTH_RADIUS_M;
