@@ -1,12 +1,11 @@
 import { centroid } from "@turf/centroid";
 import { bbox } from "@turf/bbox";
 import turfLength from "@turf/length";
-import { circle } from "@turf/circle";
 import { bboxPolygon } from "@turf/bbox-polygon";
 import type { Geometry, LineString, MultiLineString, MultiPolygon, Point, Polygon, Position } from "geojson";
 import distance from "../helpers/distance.js";
 import { feature } from "@turf/helpers";
-import { getSpatialFilter } from "./spatialFilter.js";
+import { dwithinPointToPolygon, getSpatialFilter } from "./spatialFilter.js";
 import type {
   SpatialFilterInput,
   SpatialExtraOptions,
@@ -28,9 +27,8 @@ function spatialFilterToGeometry(spatialFilter: SpatialFilter, resolvedGeometryR
       return bboxPolygon([spatialFilter.west, spatialFilter.south, spatialFilter.east, spatialFilter.north]).geometry;
     }
     case "dwithin_point" : {
-      const center = [spatialFilter.lon, spatialFilter.lat];
-      // Approximate the form of the filter using @turf/circle with 64 vertices by default
-      return circle(center, spatialFilter.distance_m, { units: "meters" }).geometry;
+      // Same polygon as the compiled CQL filter
+      return dwithinPointToPolygon(spatialFilter);
     }
     case "intersects_point": {
       const point = [spatialFilter.lon, spatialFilter.lat];
@@ -284,7 +282,7 @@ export function deriveFromGeometry(geometry: unknown, input: FeatureCollectionPo
   if (requires_distance_to_filter_center) {
     try {
       const filterCentroid = context.filterCentroid!;
-      ret.distance_to_filter_center = distance(geo, filterCentroid).distance;
+      ret.distance_to_filter_center = distance(geo, filterCentroid, "ellipsoidal").distance;
     } catch {
       ret.distance_to_filter_center = null;
     }

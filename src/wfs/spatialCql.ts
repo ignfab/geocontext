@@ -8,6 +8,7 @@
 import type { Geometry } from "geojson";
 import type { SpatialFilter } from "./schema.js";
 import { geometryToEwkt } from "./geometry.js";
+import { dwithinPointToPolygon } from "./spatialFilter.js";
 import { wfsSchemaStore } from "./catalog.js";
 
 /**
@@ -76,13 +77,15 @@ export function compileIntersectsPointSpatialFilter(geometryName: string, spatia
 
 /**
  * Compiles a distance-based spatial filter into a CQL predicate.
+ * Unlike a DWITHIN in EPSG:4326, the polygon has the same extent in meters in every direction.
  *
  * @param geometryName Geometry property already resolved for the feature type.
  * @param spatialFilter Normalized distance filter.
- * @returns A CQL dwithin predicate.
+ * @returns A CQL intersects predicate with a custom polygon approximating the circle.
+ * @throws when the circle is too close to a pole.
  */
 export function compileDwithinSpatialFilter(geometryName: string, spatialFilter: Extract<SpatialFilter, { operator: "dwithin_point" }>) {
-  return `DWITHIN(${geometryName},SRID=4326;POINT(${spatialFilter.lon} ${spatialFilter.lat}),${spatialFilter.distance_m},meters)`;
+  return `INTERSECTS(${geometryName},${geometryToEwkt(dwithinPointToPolygon(spatialFilter))})`;
 }
 
 /**

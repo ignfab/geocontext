@@ -118,7 +118,7 @@ describe("gpfGetFeatures/queryPreparation", () => {
     }, wrappedFeatureType);
 
     expect(intersects.cqlFilter).toEqual("INTERSECTS(geometrie,SRID=4326;POINT(2.3522 48.8566))");
-    expect(dwithin.cqlFilter).toEqual("DWITHIN(geometrie,SRID=4326;POINT(2.3522 48.8566),250,meters)");
+    expect(dwithin.cqlFilter).toMatch(/^INTERSECTS\(geometrie,SRID=4326;POLYGON\(\(2\.352\d* 48\.858\d+,.+\)\)\)$/);
   });
 
   it("should compile intersects_feature with resolved geometry", () => {

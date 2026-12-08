@@ -178,7 +178,7 @@ describe("wfs_engine/response", () => {
       });
 
       const features = getFeatures(result);
-      expect(features[0].distance_to_filter_center as number).toBeCloseTo(1330.65, 3);
+      expect(features[0].distance_to_filter_center as number).toBeCloseTo(1331.98, 3);
       expect(features[0].intersection_area as number).toBeCloseTo(13010026.445506852, 3);
     });
 
@@ -207,7 +207,7 @@ describe("wfs_engine/response", () => {
       });
 
       const features = getFeatures(result);
-      expect(features[0].distance_to_filter_center as number).toBeCloseTo(2340.99, 3);
+      expect(features[0].distance_to_filter_center as number).toBeCloseTo(2341.93, 3);
     });
 
     // Regression: `dwithin_point` used to short-circuit `intersection_area` and
@@ -219,7 +219,7 @@ describe("wfs_engine/response", () => {
 
       /** Area of the disc approximated by the filter: the hard ceiling for any
        * `intersection_area` computed against it. */
-      const DISC_AREA = 31365.484904902078;
+      const DISC_AREA = 31330.38521;
 
       function deriveExtras(geometry: unknown, spatial_extras: string[]) {
         const result = transformFeatureCollectionResponse({
