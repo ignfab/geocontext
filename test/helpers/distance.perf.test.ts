@@ -53,5 +53,29 @@ describe("distance helper", () => {
       expect(result.distance).toBeGreaterThan(0);
       expect(elapsedMs).toBeLessThan(1_000);
     });
+
+    it("finds where a ~10000-vertex line crosses a ~10000-vertex polygon in under 250 milliseconds", () => {
+      const n = 10000;
+      const polygon: Geometry = {
+        type: "Polygon",
+        coordinates: [
+          Array.from({ length: n + 1 }, (_, i) => {
+            const a = (2 * Math.PI * i) / n;
+            return [2.0 + 0.5 * Math.cos(a), 48.0 + 0.5 * Math.sin(a)];
+          }),
+        ],
+      };
+      const line: Geometry = {
+        type: "LineString",
+        coordinates: Array.from({ length: n }, (_, i) => [0.5 + (3 * i) / n, 48.0 + 0.3 * Math.sin(i / 300)]),
+      };
+
+      const start = performance.now();
+      const result = distance(line, polygon);
+      const elapsedMs = performance.now() - start;
+
+      expect(result.distance).toBe(0);
+      expect(elapsedMs).toBeLessThan(250);
+    });
   });
 });

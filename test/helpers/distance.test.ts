@@ -59,6 +59,10 @@ describe("distance helper", () => {
       expect(ellipsoidalDistance(paris.coordinates, antipode)).toBeCloseTo(20003931.46, 2);
     });
 
+    it("computes the spherical distance between antipodal points", () => {
+      expect(haversine([0.5, 2.5], [-179.5, -2.5])).toBeCloseTo(Math.PI * 6_371_000, 2);
+    });
+
     it("computes Paris->Marseille", () => {
       const result = distance(paris, marseille);
       expectCloseRatio(result.distance, 662_488.38, 0.0005, "Paris-Marseille distance");
@@ -227,6 +231,26 @@ describe("distance helper", () => {
       expect(ensureSymmetricDistance(pointOutside, polygonWithDuplicateVertex, "duplicate vertex polygon outside point")).toBeGreaterThan(0);
       expect(result.point1).toEqual([10, 10]);
     });
+
+    it("handles an invalid polygon whose hole crosses its shell", () => {
+      const invalid: Polygon = {
+        type: "Polygon",
+        coordinates: [[[0, 0], [4, 0], [4, 4], [0, 4], [0, 0]], [[3, 1], [5, 1], [5, 3], [3, 3], [3, 1]]],
+      };
+      expectZeroBothWays({ type: "Point", coordinates: [1.5, 1.5] }, invalid, "point in shell");
+      expectZeroBothWays({ type: "LineString", coordinates: [[-1, 2], [1, 2]] }, invalid, "line across shell");
+      expect(ensureSymmetricDistance({ type: "Point", coordinates: [3.5, 2] }, invalid, "point in hole")).toBeGreaterThan(0);
+      expect(ensureSymmetricDistance({ type: "Point", coordinates: [3.5, 2] }, { ...invalid, coordinates: [...invalid.coordinates, []] }, "empty ring")).toBeGreaterThan(0);
+    });
+
+    it("handles an invalid MultiPolygon whose parts overlap", () => {
+      const invalid: MultiPolygon = {
+        type: "MultiPolygon",
+        coordinates: [[[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]], [[[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]]]],
+      };
+      expectZeroBothWays({ type: "Point", coordinates: [1.5, 1.5] }, invalid, "point in overlap");
+      expect(ensureSymmetricDistance({ type: "LineString", coordinates: [[2.5, 0.2], [2.9, 0.6]] }, invalid, "line outside")).toBeGreaterThan(0);
+    });
   });
 
   describe("antimeridian and poles", () => {
@@ -234,14 +258,14 @@ describe("distance helper", () => {
     //
     // The rejection is load-bearing, not merely conservative. Two steps of the
     // pipeline read raw lon/lat degrees as a plane: the zero-distance test
-    // (`RelateOp.intersects`) and the equirectangular seed. A ring with a
+    // (`commonPoint`) and the equirectangular seed. A ring with a
     // |Δlon| > 180° edge is a different shape in that plane — it wraps the long
     // way round the globe — so both steps answer about the wrong geometry:
     //   - containment goes undetected, because the planar interior is the
     //     complement of the intended one (a point inside a 170°..190° polygon
     //     is reported ~220 km away from it instead of at distance 0),
     //   - worse, the planar phantom of a crossing LineString sweeps the
-    //     hemisphere it never visits, so `intersects` fires against unrelated
+    //     hemisphere it never visits, so `commonPoint` fires against unrelated
     //     geometry: a 165°..-174.5° line is reported as intersecting a box at
     //     lon 23°..28°, i.e. distance 0 instead of ~13 000 km.
     // Only the azimuthal refinement is antimeridian-safe, since it projects each
@@ -521,9 +545,20 @@ describe("distance helper", () => {
           ],
         },
       },
+      {
+        name: "polygon vertex on another polygon's edge",
+        g1: { type: "Polygon", coordinates: [[[2.3009, 48.80045], [2.304, 48.81], [2.298, 48.81], [2.3009, 48.80045]]] },
+        g2: { type: "Polygon", coordinates: [[[2.3, 48.8], [2.31, 48.805], [2.31, 48.795], [2.3, 48.79], [2.3, 48.8]]] },
+      },
     ];
 
     it.each(cases)("returns zero for $name", ({ g1, g2, name }) => expectZeroBothWays(g1, g2, name));
+
+    it("measures a 2 cm gap between a point and a line vertex", () => {
+      const point: Point = { type: "Point", coordinates: [2.35, 48.85] };
+      const line: LineString = { type: "LineString", coordinates: [[2.35, 48.8500002], [2.36, 48.86]] };
+      expect(ensureSymmetricDistance(point, line, "2 cm gap")).toBe(0.02);
+    });
   });
 
   describe("line/segment regression scenarios", () => {
@@ -690,12 +725,10 @@ describe("distance helper", () => {
       expectCloseRatio(result.point2[1], -57.89895966720661, 0.001, "long sub-antarctic lines point2 lat");
     });
 
-    // Both edges span tens of degrees, so the linear lon/lat path they stand
-    // for and the geodesic the azimuthal plane refines along separate enough
-    // that the refinement's candidate pair drifts hundreds of km off the real
-    // edges (see the loop in `distance` for why that guard exists at all).
-    // Caught here as a thrown error rather than a silently wrong distance.
-    it("throws instead of returning a wrong distance for two very long, far-apart lines", () => {
+    // Both edges span tens of degrees: as single azimuthal chords they would
+    // stray hundreds of km from the lon/lat paths they stand for, hence the
+    // split into `MAX_EDGE_DEG` chords and the snap back onto the real edges.
+    it("computes the distance between two very long, far-apart lines", () => {
       const a: Geometry = {
         type: "LineString",
         coordinates: [
@@ -710,7 +743,53 @@ describe("distance helper", () => {
           [-38.53770555856234, -89],
         ],
       };
+      // Brute-force minimum over both edges, sampled finely.
+      expect(ensureSymmetricDistance(a, b, "very long, far-apart lines")).toBe(5_852_401.52);
+    });
+
+    // On these ~5 900 and ~3 700 km lines, unsplit chords made the passes creep
+    // towards a pair 253 km above the minimum, and run out before settling.
+    it("finds the vertex-to-edge minimum between two long lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[-38, 1], [8, 31]] };
+      const b: Geometry = { type: "LineString", coordinates: [[34, -33], [0, -56]] };
+      // Brute-force minimum, from vertex [-38, 1] to b's edge.
+      expect(ensureSymmetricDistance(a, b, "long lines, vertex-to-edge minimum")).toBe(7_174_541.31);
+    });
+
+    // The planar seed picks the vertex pair [-29, -6]–[64, 9], 1 130 km farther
+    // than the real minimum: the passes have to leave it.
+    it("leaves the seed's vertex pair for a nearer one on far-apart lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[-41, 33], [-29, -6]] };
+      const b: Geometry = { type: "LineString", coordinates: [[64, 9], [71, 40]] };
+      // Brute-force minimum, from vertex [-41, 33] to vertex [71, 40].
+      expect(ensureSymmetricDistance(a, b, "far-apart lines, misleading seed")).toBe(9_309_043.6);
+    });
+
+    // ~12 860 km apart, b's nearest point lies 5 000 km along b from the seed's
+    // vertex: each azimuthal pass only moves it part of the way (at most 935 km),
+    // and the 10th pass still gains 1.5 km, 0.8 km short of the minimum.
+    it("throws when the refinement runs out of passes", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[82, -74], [115, -29]] };
+      const b: Geometry = { type: "LineString", coordinates: [[-132, 16], [-160, 74]] };
       expectThrowBothWays(a, b, /Convergence error/);
+    });
+
+    // Known limit: both planes misjudge pairs this far apart.
+    // The seed settles on [91, -73]–[-27, 40] (15 127 km) and the azimuthal pass
+    // centered there finds it again, never the nearer [129, -14]–[-1, 85].
+    it.fails("finds the minimum between far-apart lines", () => {
+      const a: Geometry = { type: "LineString", coordinates: [[91, -73], [129, -14]] };
+      const b: Geometry = { type: "LineString", coordinates: [[-27, 40], [-1, 85]] };
+      // Brute-force minimum, from vertex [129, -14] to vertex [-1, 85].
+      expect(ensureSymmetricDistance(a, b, "far-apart lines, unreached minimum")).toBe(11_917_773.9);
+    });
+
+    it("keeps the refinement's pair on a long lon/lat-linear edge", () => {
+      const v: LineString = { type: "LineString", coordinates: [[0.65, 48.01], [0.7, 48.0009], [0.75, 48.01]] };
+      const parallel: LineString = { type: "LineString", coordinates: [[0, 48], [1.4, 48]] };
+      const expected = Math.round(haversine([0.7, 48.0009], [0.7, 48]) * 100) / 100;
+      expect(ensureSymmetricDistance(v, parallel, "V tip above a long parallel edge")).toBe(expected);
+      expect(distance(v, parallel).point2[1]).toBe(48);
     });
 
     it("regresses the concrete RBush false-pruning case with a poleward nearest edge", () => {
