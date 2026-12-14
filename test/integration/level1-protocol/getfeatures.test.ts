@@ -13,6 +13,7 @@ import {
 } from "../helpers/level1-assertions.js";
 import { INTEGRATION_CONFIG } from "../config/shared.js";
 import { besancon } from "../samples.js";
+import { GPF_WFS_URL } from "../../../src/wfs/catalog.js";
 
 interface AdminexpressResult {
   results: Array<{
@@ -108,5 +109,39 @@ describe("GetFeatures (integration)", () => {
     const first = result.features[0];
     expect(typeof first.intersection_area).toBe("number");
     expect(first.intersection_area as number).toBeGreaterThan(0);
+  }, INTEGRATION_CONFIG.timeout);
+
+  it("should return lon/lat spatial_extras for a layer stored in Lambert-93", async () => {
+    // Regression test: POTENTIEL.SOLAIRE.BATIMENT:bati defaults to EPSG:2154, so without
+    // srsName=EPSG:4326 its centroid came out in Lambert-93 meters.
+    const typename = "POTENTIEL.SOLAIRE.BATIMENT:bati";
+
+    // Precondition guard: should the layer default to EPSG:4326 one day, this test would pass vacuously.
+    const nativeQuery = new URLSearchParams({
+      service: "WFS",
+      version: "2.0.0",
+      request: "GetFeature",
+      typeNames: typename,
+      outputFormat: "application/json",
+      count: "1",
+    });
+    const native = (await (await fetch(`${GPF_WFS_URL}?${nativeQuery}`)).json()) as {
+      crs: { properties: { name: string } };
+    };
+    expect(native.crs.properties.name, `${typename} now defaults to EPSG:4326, pick another layer`)
+      .not.toMatch(/EPSG::4326$/);
+
+    const result = await callTool<GetFeaturesResult>(getHandle().client, "gpf_get_features", {
+      typename,
+      dwithin_point_filter: { lon: besancon.lon, lat: besancon.lat, distance_m: 100 },
+      spatial_extras: ["centroid"],
+      limit: 1,
+    });
+
+    expectFeatureCollectionWithFeatures(result);
+
+    const { centroid } = result.features[0];
+    expect(centroid?.lon).toBeCloseTo(besancon.lon, 2);
+    expect(centroid?.lat).toBeCloseTo(besancon.lat, 2);
   }, INTEGRATION_CONFIG.timeout);
 });

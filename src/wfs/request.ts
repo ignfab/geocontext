@@ -22,6 +22,16 @@ export type CompiledRequest = {
 
 // --- Request Assembly Helpers ---
 
+// Query-string parameters shared by every GetFeature request.
+const GET_FEATURE_BASE_QUERY = {
+  service: "WFS",
+  version: "2.0.0",
+  request: "GetFeature",
+  outputFormat: "application/json",
+  exceptions: "application/json",
+  srsName: "EPSG:4326", // ensure the returned GeoJSON has valid WGS84 lon/lat coordinates
+} as const;
+
 /**
  * Encodes the optional CQL filter as an `application/x-www-form-urlencoded` POST body.
  *
@@ -57,12 +67,8 @@ export function buildMainRequest(
   compiled: CompiledQuery,
 ): CompiledRequest {
   const query: Record<string, string> = {
-    service: "WFS",
-    version: "2.0.0",
-    request: "GetFeature",
+    ...GET_FEATURE_BASE_QUERY,
     typeNames: input.typename,
-    outputFormat: "application/json",
-    exceptions: "application/json",
     count: queryIsGetFeaturesInput(input) ? String(input.limit) : "1"
   };
 
@@ -97,12 +103,8 @@ export function buildGetFeatureByIdRequest(
   propertyName: string,
 ): CompiledRequest {
   const query: Record<string, string> = {
-    service: "WFS",
-    version: "2.0.0",
-    request: "GetFeature",
+    ...GET_FEATURE_BASE_QUERY,
     typeNames: typename,
-    outputFormat: "application/json",
-    exceptions: "application/json",
     featureID: featureId,
     count: "2",
   };
@@ -164,13 +166,8 @@ export function buildMultiTypenameRequest(
       : undefined;
 
   const query: Record<string, string> = {
-    service: "WFS",
-    version: "2.0.0",
-    request: "GetFeature",
+    ...GET_FEATURE_BASE_QUERY,
     typeNames: encodedTypeNames,
-    outputFormat: "application/json",
-    exceptions: "application/json",
-    srsName: "EPSG:4326",
   };
 
   return {

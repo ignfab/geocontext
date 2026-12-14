@@ -112,8 +112,7 @@ export function transformFeatureCollectionResponse(
     return nextFeature;
   });
 
-  const { crs: _crs, ...restCollection } = featureCollection;
-  return { ...restCollection, features: transformedFeatures };
+  return { ...featureCollection, features: transformedFeatures };
 }
 
 // --- Feature Collection post-processing ---

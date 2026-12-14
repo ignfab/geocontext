@@ -17,6 +17,7 @@ import type { WfsFeatureCollectionResponse } from "./types.js";
 import { wfsSchemaStore } from "./catalog.js";
 import { WfsTransport } from "./transport.js";
 import { RateLimiter } from "../helpers/RateLimiter.js";
+import { ServiceResponseError } from "../helpers/http.js";
 import { getEnv } from "../config/env.js";
 
 // --- Multi-typename Input ---
@@ -45,6 +46,34 @@ export type WfsSchemaStoreLike = {
   getFeatureType(typename: string): Promise<GpfFeatureType>;
 };
 
+// --- Response Normalization ---
+
+/**
+ * Drops the `crs` member, rejecting a non-WGS84 one (→ 502).
+ *
+ * For `srsName=EPSG:4326`, the WFS returns lon/lat coordinates under a
+ * `urn:ogc:def:crs:EPSG::4326` crs (`null` on an empty result), which declares
+ * lat/lon; RFC 7946 GeoJSON is lon/lat, without `crs`.
+ *
+ * @param featureCollection Parsed upstream body.
+ * @param typeNames Requested `typeNames`, for the error message.
+ * @returns The body without `crs`.
+ */
+function dropWGS84CRS(
+  featureCollection: WfsFeatureCollectionResponse,
+  typeNames: string,
+): WfsFeatureCollectionResponse {
+  if (featureCollection?.crs === undefined) return featureCollection;
+  const { crs, ...rest } = featureCollection;
+  if (crs && !/[:/]4326$/.test(crs.properties?.name ?? "")) {
+    throw new ServiceResponseError(
+      `Le service WFS a retourné un CRS inattendu pour '${typeNames}' : ${JSON.stringify(crs)}.`,
+      { http: { status: 502, statusText: "Bad Gateway" } },
+    );
+  }
+  return rest;
+}
+
 // --- WfsClient Facade ---
 
 /**
@@ -72,7 +101,7 @@ export class WfsClient {
    * Executes a compiled WFS request as POST and returns the JSON FeatureCollection.
    */
   async fetchFeatureCollection(request: CompiledRequest): Promise<WfsFeatureCollectionResponse> {
-    return this.transport.post(request);
+    return dropWGS84CRS(await this.transport.post(request), request.query.typeNames);
   }
 
   /**
@@ -99,7 +128,7 @@ export class WfsClient {
       );
     }
 
-    return featureCollection;
+    return dropWGS84CRS(featureCollection, request.query.typeNames);
   }
 }
 
