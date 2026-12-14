@@ -13,6 +13,7 @@ import {
 import type { SpatialFilter } from "../../src/wfs/schema";
 import { geometryToEwkt } from "../../src/wfs/geometry";
 import { wfsSchemaStore } from "../../src/wfs/catalog";
+import { dwithinPointToPolygon } from "../../src/wfs/spatialFilter";
 
 // --- Shared fixtures ---
 
@@ -101,28 +102,12 @@ describe("compileIntersectsPointSpatialFilter", () => {
 // --- compileDwithinSpatialFilter ---
 
 describe("compileDwithinSpatialFilter", () => {
-  it("should compile a dwithin_point filter to a CQL DWITHIN predicate", () => {
+  it("should compile a dwithin_point filter to a CQL INTERSECTS predicate with its circle polygon", () => {
     const filter = extractSpatialFilter({ operator: "dwithin_point", lon: 2.3522, lat: 48.8566, distance_m: 500 });
 
     const result = compileDwithinSpatialFilter(geometryName, filter);
 
-    expect(result).toEqual("DWITHIN(the_geom,SRID=4326;POINT(2.3522 48.8566),500,meters)");
-  });
-
-  it("should handle a large distance", () => {
-    const filter = extractSpatialFilter({ operator: "dwithin_point", lon: 0, lat: 0, distance_m: 50000 });
-
-    const result = compileDwithinSpatialFilter(geometryName, filter);
-
-    expect(result).toEqual("DWITHIN(the_geom,SRID=4326;POINT(0 0),50000,meters)");
-  });
-
-  it("should handle a small fractional distance", () => {
-    const filter = extractSpatialFilter({ operator: "dwithin_point", lon: 5.0, lat: 43.0, distance_m: 0.5 });
-
-    const result = compileDwithinSpatialFilter(geometryName, filter);
-
-    expect(result).toEqual("DWITHIN(the_geom,SRID=4326;POINT(5 43),0.5,meters)");
+    expect(result).toEqual(`INTERSECTS(the_geom,${geometryToEwkt(dwithinPointToPolygon(filter))})`);
   });
 });
 

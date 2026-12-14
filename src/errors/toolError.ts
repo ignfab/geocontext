@@ -21,6 +21,7 @@ import {
   ProxyTokenTooLargeError,
 } from "../proxy/token.js";
 import { FeatureNotFoundError, FeatureCardinalityError } from "../wfs/byId.js";
+import { CircleTooCloseToPoleError } from "../wfs/spatialFilter.js";
 
 // French Zod messages for every parse of the process, installed at module load so
 // the very first parse is already localized. A missing parameter reads better than
@@ -196,6 +197,9 @@ export function normalizeToolError(error: unknown): ToolErrorPayload {
   }
   if (error instanceof FeatureCardinalityError) {
     return problem("feature-cardinality", "Réponse incohérente du service amont", error.message.trim());
+  }
+  if (error instanceof CircleTooCloseToPoleError) {
+    return problem("invalid-tool-params", "Paramètres d’outil invalides", error.message.trim(), "circle_too_close_to_pole");
   }
 
   const message = error instanceof Error ? error.message.trim() : typeof error === "string" ? error.trim() : "";

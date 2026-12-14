@@ -9,6 +9,7 @@ import {
   ProxyTokenTooLargeError,
 } from "../../src/proxy/token.js";
 import { FeatureNotFoundError, FeatureCardinalityError } from "../../src/wfs/byId.js";
+import { CircleTooCloseToPoleError } from "../../src/wfs/spatialFilter.js";
 import { expectFrenchIssue } from "../tools/helpers/errorAssertions.js";
 
 describe("Test toolError helper", () => {
@@ -139,6 +140,7 @@ describe("Test toolError helper", () => {
     [new ProxyTokenTamperedError("tampered"), "proxy-url-error", "proxy_url_error"],
     [new FeatureNotFoundError("introuvable"), "feature-not-found", "feature_not_found"],
     [new FeatureCardinalityError("plusieurs objets"), "feature-cardinality", "feature_cardinality"],
+    [new CircleTooCloseToPoleError("trop proche du pôle"), "invalid-tool-params", "circle_too_close_to_pole"],
   ])("should normalize %s with a stable type and code", (error, type, code) => {
     expect(normalizeToolError(error)).toMatchObject({
       type: `urn:geocontext:problem:${type}`,
