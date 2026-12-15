@@ -100,7 +100,7 @@ export function schemaType(schema) {
     return "oneOf";
   }
   if (schema.anyOf?.length) {
-    return "anyOf";
+    return schema.anyOf.map(schemaType).join(" | ");
   }
   if (schema.allOf?.length) {
     return "allOf";

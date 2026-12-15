@@ -12,7 +12,7 @@ import { paris, chamonix } from "../samples.js";
 interface AltitudeResult {
   lon: number;
   lat: number;
-  altitude: number;
+  altitude: number | null;
   accuracy: string;
 }
 
@@ -44,6 +44,16 @@ describe("Altitude Tool (integration)", () => {
     // Chamonix altitude is approximately 1035 m
     expect(result.altitude).toBeGreaterThan(900);
     expect(result.altitude).toBeLessThan(1100);
+  }, INTEGRATION_CONFIG.timeout);
+
+  it("should return a null altitude for a point outside the covered area (Madrid)", async () => {
+    const result = await callTool<AltitudeResult>(getHandle().client, "altitude", {
+      lon: -3.7,
+      lat: 40.4,
+    });
+
+    expect(result.altitude).toBeNull();
+    expect(result.accuracy).toBe("Le point est en mer ou hors de la zone couverte");
   }, INTEGRATION_CONFIG.timeout);
 
   it("should return an error for out-of-range coordinates", async () => {

@@ -39,7 +39,7 @@ describe("generate-mcp-docs helpers", () => {
     expect(schemaType({ type: "string", enum: ["a", "b"] })).toEqual("string (enum)");
     expect(schemaType({ enum: ["a", "b"] })).toEqual("enum");
     expect(schemaType({ oneOf: [{ type: "string" }] })).toEqual("oneOf");
-    expect(schemaType({ anyOf: [{ type: "string" }] })).toEqual("anyOf");
+    expect(schemaType({ anyOf: [{ type: "number" }, { type: "null" }] })).toEqual("number | null");
     expect(schemaType({ allOf: [{ type: "string" }] })).toEqual("allOf");
   });
 
