@@ -86,7 +86,9 @@ Les coordonnées `lon/lat` retournées sont directement réutilisables dans tous
   "properties": {
     "text": {
       "type": "string",
-      "minLength": 1,
+      "minLength": 3,
+      "maxLength": 200,
+      "pattern": "^[\\p{L}\\p{N}]",
       "description": "Le texte devant être complété et géocodé"
     },
     "maximumResponses": {
