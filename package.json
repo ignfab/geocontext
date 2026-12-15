@@ -56,7 +56,7 @@
   "dependencies": {
     "@ignfab/gpf-schema-store": "^0.4.0",
     "@modelcontextprotocol/node": "^2.1.2",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@rgrove/parse-xml": "^5.2.0",
     "@turf/bbox": "^7.5.1",
     "@turf/bbox-clip": "^7.5.1",
@@ -73,11 +73,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
-    "@modelcontextprotocol/inspector": "^2.18.0",
+    "@modelcontextprotocol/client": "^2.5.0",
+    "@modelcontextprotocol/inspector": "^2.19.0",
     "@turf/intersect": "^7.5.1",
     "@types/geojson": "^7946.0.16",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "supertest": "^7.3.2",
